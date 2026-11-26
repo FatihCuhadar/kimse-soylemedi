@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Kimse Söylemedi — Yerel yönetim</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="top"><a href="/" class="brand">Kimse Söylemedi · Yönetim</a></header>
+  <main style="max-width:900px">
+    <div class="card row">
+      <input type="text" id="token" placeholder="Admin anahtarı (.dev.vars ADMIN_TOKEN)" />
+      <input type="text" id="day" placeholder="Gün (YYYY-AA-GG, boş = bugün)" />
+      <button id="load">Yükle</button>
+    </div>
+    <div id="out"></div>
+  </main>
+  <script type="module">
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    $("token").value = sessionStorage.getItem("ks_admin") || "";
+    async function call(path, body) {
+      sessionStorage.setItem("ks_admin", $("token").value);
+      const day = $("day").value.trim();
+      const res = await fetch(path + (day ? `?day=${day}` : ""), { method: body ? "POST" : "GET", headers: { "x-admin-token": $("token").value, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message);
+      return data;
+    }
+    async function load() {
+      try {
+        const d = await call("/api/admin/overview");
+        $("out").innerHTML = `
+          <div class="card"><b>${esc(d.day?.day_id ?? "gün yok")}</b> · #${esc(d.day?.pack_no)} · durum: <b>${esc(d.day?.status)}</b> · oyuncu: <b>${d.players?.n ?? 0}</b> · hakem: ${esc(d.judge)}
+            <div style="height:8px"></div><button id="fin" class="secondary">Bu günü şimdi kapat / yeniden puanla</button></div>
+          <div class="card"><h2>Sorular</h2><table class="admin"><tr><th>#</th><th>Soru</th><th>Cevap</th><th>Kanonik (emin değil)</th><th>Not</th></tr>
+            ${d.questions.map((q) => `<tr><td>${q.sort_order}</td><td>${esc(q.prompt)}</td><td>${q.answers}</td><td>${q.canon} (${q.unsure})</td><td class="small">${esc(q.verify_note)}</td></tr>`).join("")}</table></div>
+          <div class="card"><h2>İnceleme kuyruğu</h2><table class="admin"><tr><th>Soru</th><th>Cevap</th><th>Kişi</th><th>Durum</th><th></th></tr>
+            ${d.pending.map((p, i) => `<tr><td class="small">${p.sort_order}. ${esc(p.prompt)}</td><td><b>${esc(p.sample_text)}</b><br><span class="small muted">${esc(p.match_key)}</span></td><td>${p.hit_count}</td><td>${esc(p.status)}</td>
+              <td>${p.status === "queued" ? `<button data-i="${i}" data-a="accept">Kabul</button><div style="height:4px"></div><button class="secondary" data-i="${i}" data-a="reject">Ret</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Kuyruk boş</td></tr>`}</table></div>`;
+        $("fin").onclick = async () => { const r = await call("/api/admin/finalize", {}); alert("Kapatıldı: " + JSON.stringify(r)); load(); };
+        document.querySelectorAll("button[data-i]").forEach((b) => b.onclick = async () => {
+          const p = d.pending[Number(b.dataset.i)];
+          await call("/api/admin/review", { questionId: p.question_id, matchKey: p.match_key, action: b.dataset.a, isPublic: true });
+          load();
+        });
+      } catch (e) { $("out").innerHTML = `<div class="card feedback bad">${esc(e.message)}</div>`; }
+    }
+    $("load").onclick = load;
+    if ($("token").value) load();
+  </script>
+</body>
+</html>
