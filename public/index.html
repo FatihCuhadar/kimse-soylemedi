@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Kimse Söylemedi — Günlük nadir cevap oyunu</title>
+  <meta name="description" content="Her gün Türkiye'ye dair 5 soru. Doğru ama kimsenin aklına gelmeyen cevabı bul." />
+  <meta name="theme-color" content="#14213d" />
+  <meta property="og:title" content="Kimse Söylemedi" />
+  <meta property="og:description" content="Doğru ama en az kişinin verdiği cevabı bul. Her gün 5 soru." />
+  <link rel="stylesheet" href="/style.css" />
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+</head>
+<body>
+  <header class="top">
+    <a href="#/" class="brand">Kimse Söylemedi</a>
+    <nav>
+      <a href="#/dun">Dünün cevapları</a>
+      <a href="#/nasil">Nasıl?</a>
+    </nav>
+  </header>
+  <main id="app" aria-live="polite"><p class="muted center">Yükleniyor…</p></main>
+  <footer class="foot">
+    <a href="#/kvkk">KVKK ve gizlilik</a> · <span id="countdown"></span>
+  </footer>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
