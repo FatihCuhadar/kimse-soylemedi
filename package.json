@@ -1,0 +1,28 @@
+{
+  "name": "kimse-soylemedi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Kimse Söylemedi — Türkiye kültürüne dair günlük nadir-cevap oyunu (Cloudflare Workers + D1, sıfır maliyet)",
+  "scripts": {
+    "db:reset": "rm -rf .wrangler/state && wrangler d1 migrations apply DB --local",
+    "db:seed": "node scripts/seed.mjs && wrangler d1 execute DB --local --file=.seed/seed.sql",
+    "setup": "npm run db:reset && npm run db:seed",
+    "dev": "wrangler dev --local --port 8787 --test-scheduled",
+    "test": "vitest run",
+    "e2e": "node scripts/e2e.mjs",
+    "shots": "node scripts/screenshots.mjs",
+    "db:seed:demo": "node scripts/seed.mjs --demo && wrangler d1 execute DB --local --file=.seed/seed.sql",
+    "setup:demo": "npm run db:reset && npm run db:seed:demo",
+    "typecheck": "tsc --noEmit",
+    "e2e:daychange": "node scripts/e2e-daychange.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261123.1",
+    "playwright": "^1.50.0",
+    "playwright-core": "^1.65.1",
+    "typescript": "^5.6.0",
+    "vitest": "^3.2.0",
+    "wrangler": "4.168.0"
+  }
+}

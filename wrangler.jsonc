@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kimse-soylemedi",
+  "main": "src/worker.ts",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    // Yerelde hesap gerekmez (miniflare). Cloudflare'e taşırken `wrangler d1 create kimse-soylemedi`
+    // çıktısındaki database_id buraya yazılır.
+    { "binding": "DB", "database_name": "kimse-soylemedi", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  "ratelimits": [
+    { "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }
+  ],
+  "triggers": { "crons": ["0 21 * * *"] },
+  "vars": {
+    // Cloudflare resmi Turnstile TEST anahtarları (her zaman geçer). Canlıda gerçek anahtarla değiştirin.
+    "TURNSTILE_SITEKEY": "1x00000000000000000000AA",
+    // Türkiye mobil operatörleri yaygın CGNAT kullanır: aynı IP arkasında çok kişi olabilir, sınır bilerek gevşek.
+    "MAX_SESSIONS_PER_IP": "20",
+    "ALPHA": "50",
+    "PENDING_AUTO_ACCEPT_MIN": "3",
+    "LLM_ENABLED": "0",
+    "GROQ_MODEL": "openai/gpt-oss-20b"
+  }
+}
