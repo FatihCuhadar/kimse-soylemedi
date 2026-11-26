@@ -1,0 +1,7 @@
+# Yerel geliştirme gizlileri (bu dosyayı .dev.vars olarak kopyalayın; .dev.vars git'e girmez)
+TURNSTILE_SECRET=1x0000000000000000000000000000000AA
+SALT_SECRET=yerel-gelistirme-tuzu-degistir
+ADMIN_TOKEN=yerel-admin
+DEV_MODE=1
+# Groq anahtarınız olduğunda (kart gerekmez): LLM_ENABLED=1 ve GROQ_API_KEY=...
+# GROQ_API_KEY=
