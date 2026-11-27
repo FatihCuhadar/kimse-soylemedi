@@ -1,112 +1,87 @@
 # Kimse Söylemedi
 
-Türkiye'ye dair günlük 5 açık uçlu soru. Amaç: **doğru ama en az kişinin verdiği** cevabı bulmak (Pointless / Krillion tarzı, Türkiye kültürüne özel).
+Türkiye kültürüne dair günlük nadir-cevap tarayıcı oyunu (Pointless / Krillion tarzı). Bu dal (`vercel-port`) oyunu **Vercel Hobby** (Functions + statik dosyalar, kartsız) ve **Turso Free** (libSQL) üzerinde çalışacak şekilde uyarlar. Yerelde Turso hesabı gerekmez: dosya veritabanı (`file:.data/kimse.db`) kullanılır.
 
-Bu depo **yalnızca yerelde** çalışacak şekilde kuruldu: hiçbir hesap, uzak depo, kart ya da yayın yok. Cloudflare Workers + D1 + statik ön yüz, `wrangler dev` içindeki Miniflare ile tamamen yerelde çalışır (Cloudflare hesabı gerekmez).
+Ücretsiz kotanın üzerine çıkınca sistem **ücretlendirmeden durur veya hata verir**; kart takılmaz.
 
-## Hızlı başlangıç (yerel)
+> `main` dalı hâlâ Cloudflare Workers + D1 yığınıdır. Bu dal yayımlanmadan önce birleştirilmez; Fatih onaylar.
+
+## Yerelde çalıştırma
+
+Gerekenler: Node.js 20+ (hesap yok).
 
 ```bash
-cd /workspace/kimse-soylemedi
+cp .env.example .env.local   # veya: cp .dev.vars.example .dev.vars
 npm install
-npm run setup:demo    # yerel D1'i sıfırlar, 17 günlük soru havuzunu yükler (+ dünkü güne 40 simüle oyuncu)
-npm run dev           # http://localhost:8787  (yönetim: http://localhost:8787/admin.html, anahtar: yerel-admin)
+npm run setup:demo           # şema + bugünün ve dünün 5 sorusu (önizleme skorlarıyla)
+npm run dev                  # http://localhost:8787
 ```
 
-- Demo verisi istemiyorsan: `npm run setup` (yalnızca soru havuzu).
-- Soru havuzu, kurulum gününün **bir gün öncesinden** başlar; böylece "Dünün cevapları" hemen görünür. 17 gün sonra `npm run setup` ile tarihleri yeniden kaydır.
-- Gizli değerler `.dev.vars` dosyasında (git'e girmez). Şablon: `.dev.vars.example`.
+- Oyun: http://localhost:8787
+- Yönetim (geç cevap kabulü): http://localhost:8787/admin.html — `ADMIN_TOKEN` (`yerel-admin`)
+- Turnstile resmi test anahtarları: sitekey `1x00000000000000000000AA`, secret `…000AA`, istemci token `XXXX.DUMMY.TOKEN.XXXX`
+
+Sadece şema (içeriksiz): `npm run setup`. `vercel dev` hesap istediği için yerel testler `scripts/dev-server.mjs` ile yapılır.
 
 ## Testler
 
 ```bash
-npm test              # birim testleri (normalizasyon, yazım hatası, puanlama, gün değişimi, küfür filtresi, içerik denetimi)
-npm run typecheck     # TypeScript
-npm run e2e           # çalışan dev sunucusuna karşı 8+ sahte oyunculu uçtan uca test
-npm run shots         # Playwright ile mobil ekran görüntüleri → ../kimse-soylemedi-shots
+npm test                     # birim (normalize, skor, gün kimliği, hız sınırı, içerik…)
+npm run typecheck
+# ayrı bir kabukta: npm run dev
+npm run e2e                  # 27 senaryo (http://localhost:8787)
+# gün değişimi: e2e sonrası dev'i durdurun, sonra
+FAKE_NOW=2026-11-25T21:01:00.000Z npm run dev -- --port=8788
+node scripts/e2e-daychange.mjs --base=http://localhost:8788
 ```
 
-Gün değişimi uçtan uca testi (sunucuyu "yarın 00:01 TSİ"ye kurar):
+`e2e-daychange` cron yolunu (`/__scheduled` ve `/api/cron`) ve “gece yarısından sonra ilk istekte kesinleştir” yolunu doğrular. Geliştirme saatini sabitlemek için `DEV_MODE=1` ve `FAKE_NOW=<ISO, UTC>`.
 
-```bash
-npm run e2e   # önce bugünü oyna (oturumları .seed/e2e-players.json'a yazar)
-# dev sunucusunu durdur, sonra:
-npx wrangler dev --local --port 8788 --test-scheduled --var FAKE_NOW:$(node -e 'const d=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Istanbul"}).format(new Date());console.log(new Date(d+"T21:01:00Z").toISOString())')
-npm run e2e:daychange
-```
+## Yığın
 
-## Mimari
+| Parça | Yerel | Yayın (Fatih kurar; bu dalda deploy yok) |
+|---|---|---|
+| HTTP + statik | `scripts/dev-server.mjs` (8787) | Vercel Function `api/[[...slug]].ts` + `public/` |
+| Veritabanı | `@libsql/client` `file:.data/kimse.db` | Turso Free, `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` |
+| Hız sınırı | `rate_buckets` tablosu (60 istek / 60 sn, IP) | Aynı (Cloudflare Rate Limiting bağlama yok) |
+| Günlük cron | `GET/POST /api/cron` veya `/__scheduled` | `vercel.json`: `0 21 * * *` UTC = 00:00 TSİ |
+| Yedek kesinleştirme | İlk istekte `finalizeStaleDays` | Aynı (Hobby cron ±59 dk sapabilir) |
+| Turnstile | Resmi test anahtarları | Canlı site/secret (Cloudflare hesabı) |
 
-```
-Tarayıcı (public/: index.html, app.js, style.css, admin.html)
-   │  statik dosyalar: Workers Static Assets (ücretsiz, istek kotasına sayılmaz)
-   ▼
-Worker (src/worker.ts)  ── /api/* ──►  D1 (SQLite)  migrations/0001_init.sql
-   │  Turnstile doğrulama (resmi test anahtarları yerelde)
-   │  Rate Limiting binding (dakikada 60 istek / IP özeti)
-   │  Hakem adaptörü (src/lib/judge.ts): anahtar yoksa NullJudge → "İncelemede" kuyruğu
-   └─ Cron "0 21 * * *" (UTC) = 00:00 TSİ → günü kapat, kesin puanları yaz, "Dünün cevapları" özetini üret
-```
+Şema: `migrations/0001_init.sql` + `migrations/0002_rate_buckets.sql`. `npm run db:reset` bunları uygular.
 
-| Dosya | Görev |
-|---|---|
-| `src/lib/normalize.ts` | Türkçe küçük harf (İ/ı), kesme işareti eki, ASCII katlama (ç/ğ/ı/ö/ş/ü), çoğul eki |
-| `src/lib/fuzzy.ts` | Damerau-Levenshtein yazım toleransı (≤4 harf: 0, ≤8: 1, üstü: 2 hata), tek aday şartı, `~` içerme eşleşmesi |
-| `src/lib/scoring.ts` | Nadirlik `p = (canlı + α·prior) / (N + α)`, α=50; puan `100 − 33,3·log10(p/0,001)`, 5–100 |
-| `src/lib/time.ts` | Europe/Istanbul gün kimliği, gece yarısı, cron'da kapatılacak gün |
-| `src/lib/moderation.ts` | Küfür (tam kelime + önek + leet), telefon/TCKN/e-posta/link/@etiket engeli |
-| `src/lib/judge.ts` | LLM hakem adaptörü (Groq OpenAI uyumlu uç; varsayılan kapalı) |
-| `content/questions.mjs` | 17 gün × 5 soru; `Kanonik|alias=ağırlık`, `?` = editör kontrolü gerekli, `=0` = bilinen yanlış |
-| `scripts/seed.mjs` | İçeriği `.seed/seed.sql`'e çevirir |
+## Ortam değişkenleri
 
-## Kesinleşen kararlar (özet)
+Şablon: `.env.example`. Yerelde `.env.local` veya `.dev.vars` (ikisi de git dışı).
 
-1. **Barındırma:** Tek Worker (statik + API) `*.workers.dev` alt alan adında. `pages.dev` ve `vercel.app` Türkiye'de erişim engeli haberleri olduğu için ana adres yapılmayacak. Yayından önce TR operatörlerinden (Türk Telekom, Turkcell, Vodafone, Superonline) erişim testi şart; yedek olarak GitHub Pages aynası.
-2. **Süre ve geçersiz cevap:** Soru başına 30 sn. Küfür/kişisel veri anında geri döner, tekrar yazılabilir. Listede olmayan cevapta oyuncuya "Bununla kal / Değiştir" sorulur (Krillion/Wonderhop'taki "geçerli cevabım reddedildi" şikâyetine karşı).
-3. **Soğuk başlangıç ve puan:** Editör ağırlıklarından prior + canlı sayım (α=50). Gün içi puan "şimdilik", 00:00 TSİ'de kesinleşir. İncelemedeki cevap en az 3 farklı oyuncu verirse otomatik kabul; editör sonradan kabul ederse gün yeniden puanlanır.
-4. **LLM hakem:** Adaptör hazır, varsayılan kapalı. Anahtar konursa Groq ücretsiz katman (kart yok); kota dolarsa hata verip "İncelemede"ye düşer, asla ücret çıkmaz.
-5. **GitHub:** Depo **özel (private)** açılmalı; cevap listeleri herkese açık olursa oyun bozulur.
+| Değişken | Yerel varsayılan | Yayın |
+|---|---|---|
+| `TURSO_DATABASE_URL` | `file:.data/kimse.db` | Turso `libsql://…turso.io` |
+| `TURSO_AUTH_TOKEN` | (boş) | Turso veri tabanı token'ı |
+| `TURNSTILE_SITEKEY` / `TURNSTILE_SECRET` | resmi test anahtarları | canlı anahtarlar |
+| `SALT_SECRET` | geliştirme tuzu | rastgele uzun sır |
+| `ADMIN_TOKEN` | `yerel-admin` | rastgele sır |
+| `CRON_SECRET` | (boş; yalnız `DEV_MODE=1`) | Vercel’in cron isteğine eklediği Bearer sır |
+| `DEV_MODE` | `1` (`npm run dev`) | **ayarlardan kaldırın / `0`** |
+| `MAX_SESSIONS_PER_IP` | 20 | 20 |
+| `ALPHA` | 50 | 50 |
+| `PENDING_AUTO_ACCEPT_MIN` | 3 | 3 |
+| `LLM_ENABLED` / `GROQ_*` | kapalı | isteğe bağlı, kartsız Groq |
+| `FAKE_NOW` | yalnız test | koymayın |
 
-## Bilinen sınırlamalar (dürüst liste)
+## Yayına almak (bu depoda henüz yapılmadı)
 
-- Süre sınırı istemci tarafında; sunucu yalnızca `elapsedMs` kaydeder. Kararlı bir hileci yanıtları Google'layabilir (tüm bu tür oyunlarda ortak sorun).
-- Kalabalık otomatik kabulü (≥3 oyuncu) koordineli yanlış cevapları kabul edebilir; editörün günlük kuyruğa bakması gerekir.
-- Cevap listeleri ilk taslak: 2843 kanonik cevabın 153'ü "kontrol gerekli" (`?`) işaretli. Yayından önce bir editör okumalı.
-- Turnstile doğrulaması ağ ister; yerelde ağ yoksa yalnızca resmi test token'ı kabul edilir.
-- Wrangler'ın yerel Rate Limiting simülasyonu çalışıyor; canlıda limit konum başına ve "yaklaşık"tır (Cloudflare belgesi).
-- LLM hakemi gerçek bir anahtarla denenmedi (hesap açılmadı).
-- Oyuncu kimliği tarayıcıdadır; gizli sekme ile ikinci oyun mümkündür (Turnstile + IP başına günlük 20 oturum sınırı yavaşlatır, engellemez). Türkiye'de mobil operatörler CGNAT kullandığı için IP sınırı bilerek gevşek.
+Ajan Vercel projesi oluşturmaz, deploy etmez, Turso hesabı açmaz. Adımlar Fatih’te:
 
-## İleride: GitHub (özel depo)
+1. [Turso](https://turso.tech) ücretsiz hesap (kart gerekmez). Bir veri tabanı oluştur; `TURSO_DATABASE_URL` ve `TURSO_AUTH_TOKEN` değerlerini kopyala.
+2. Şemayı uzak tabana uygula: `TURSO_DATABASE_URL=… TURSO_AUTH_TOKEN=… npm run db:reset` ve içerik için `… npm run db:seed` (veya `setup:demo`).
+3. Vercel’de **Hobby** ekiple yeni proje aç, bu GitHub reposunun `vercel-port` (veya birleştirilmiş `main`) dalını bağla; **Framework Preset: Other**. Kart istenir veya plan Pro ise dur; ücretli adıma girme.
+4. Yukarıdaki ortam değişkenlerini Vercel’e gir (`DEV_MODE` ve `FAKE_NOW` olmasın). `CRON_SECRET` koy — Vercel cron `Authorization: Bearer CRON_SECRET` gönderir.
+5. İlk deploy’dan sonra `/api/today` ve anasayfanın açıldığını kontrol et. Hobby günlük cron 1 kez, ±59 dakika; kesinleştirme yine de ilk istekte çalışır.
+6. Kotayı aşınca Vercel Hobby dağıtımı duraklatır (ücretlendirmeden, genelde 30 gün bekler); Turso Free tabanı kilitler, fatura kesmez. Kart takma.
 
-Bu klasörde yalnızca yerel git var, uzak depo yok. Fatih GitHub'ı açtığında:
+## Oyunun kuralları (kısa)
 
-```bash
-# GitHub'da PRIVATE boş depo oluştur (README eklemeden), sonra:
-git remote add origin git@github.com:<kullanici>/kimse-soylemedi.git
-git push -u origin main
-```
+Günde 5 açık uçlu soru, 30 sn, “Bununla kal / Değiştir”. Yanlış, süre, küfür, PII = 0 puan. Nadirlik: \(p(c)=(canlı+α·önceki)/(N+α)\), \(α=50\), puan \(=round(100-33{,}33\cdot\log_{10}(p/0{,}001))\); \(p\le0{,}001\) → 100; en az 5 geçerli cevap. Katmanlar: 💎 ≤%1, 🔥 ≤%5, 🟡 ≤%15, ⚪ >%15. Kalabalık otomatik kabul: ≥3 oturum. Gün kimliği `Europe/Istanbul`.
 
-GitHub Actions özel depolarda ücretsiz planda aylık kota ile çalışır; harcama limiti varsayılan $0'da kalmalı (aşımda iş durur, ücret çıkmaz).
-
-## İleride: Cloudflare (kartsız ücretsiz plan)
-
-```bash
-npx wrangler login                        # ücretsiz Cloudflare hesabı; kart eklemeyin
-npx wrangler d1 create kimse-soylemedi    # çıktıdaki database_id'yi wrangler.jsonc'ye yaz
-npx wrangler d1 migrations apply DB --remote
-node scripts/seed.mjs --start=YYYY-MM-DD && npx wrangler d1 execute DB --remote --file=.seed/seed.sql
-npx wrangler secret put TURNSTILE_SECRET  # Turnstile panelinden gerçek anahtar (ücretsiz)
-npx wrangler secret put SALT_SECRET       # uzun rastgele değer
-npx wrangler secret put ADMIN_TOKEN       # uzun rastgele değer
-# wrangler.jsonc: TURNSTILE_SITEKEY'i gerçek site anahtarıyla değiştir, DEV_MODE'u .dev.vars dışında ASLA açma
-npx wrangler deploy                       # → https://kimse-soylemedi.<hesap>.workers.dev
-```
-
-Ücretsiz planda kota aşımı ücret değil hata üretir (Workers: günlük 100.000 istek; D1: günlük 5M okuma / 100K yazma). Kaynaklar ve hesaplar plan sayfasında.
-
-Opsiyonel LLM hakem: `npx wrangler secret put GROQ_API_KEY` ve `LLM_ENABLED=1` (Groq ücretsiz katman, kart gerekmez).
-
-## KVKK
-
-Aydınlatma metni taslağı uygulamada `#/kvkk` adresinde. Yayından önce hukukçu kontrolü önerilir.
+İçerik: `content/questions.mjs` (17 gün × 5, taslak; 153 belirsiz madde).

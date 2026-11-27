@@ -1,4 +1,3 @@
-/// <reference types="@cloudflare/workers-types" />
 import { matchAnswer, type AliasEntry } from "./lib/fuzzy";
 import { cleanText, matchKey } from "./lib/normalize";
 import { moderate } from "./lib/moderation";
@@ -7,11 +6,11 @@ import {
   DEFAULT_ALPHA, formatPercent, pointsFor, priorsFromWeights, rarity, tierFor, TIER_EMOJI, TIER_LABEL,
 } from "./lib/scoring";
 import { addDays, dayToFinalize, istanbulDayId, msUntilNextIstanbulMidnight } from "./lib/time";
+import type { Database, PreparedStatement } from "./lib/db";
+import { rateLimited as dbRateLimited } from "./lib/rate-limit";
 
 export interface Env {
-  DB: D1Database;
-  ASSETS: Fetcher;
-  RATE_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
+  DB: Database;
   TURNSTILE_SITEKEY: string;
   TURNSTILE_SECRET: string;
   ADMIN_TOKEN?: string;
@@ -24,6 +23,7 @@ export interface Env {
   GROQ_MODEL?: string;
   LLM_ENABLED?: string;
   FAKE_NOW?: string; // yalnız DEV_MODE: test için sabit saat (ISO)
+  CRON_SECRET?: string;
 }
 
 // ---------- yardımcılar ----------
@@ -49,22 +49,18 @@ function clientIp(req: Request, env: Env): string {
     const dev = req.headers.get("x-dev-ip");
     if (dev) return dev;
   }
-  return req.headers.get("cf-connecting-ip") || "0.0.0.0";
+  const forwarded = req.headers.get("x-forwarded-for");
+  if (forwarded) return forwarded.split(",")[0]!.trim();
+  return req.headers.get("x-real-ip") || req.headers.get("cf-connecting-ip") || "0.0.0.0";
 }
 
-const memoryBuckets = new Map<string, { count: number; reset: number }>();
 async function rateLimited(env: Env, key: string): Promise<boolean> {
-  if (env.RATE_LIMITER) {
-    try {
-      const { success } = await env.RATE_LIMITER.limit({ key });
-      return !success;
-    } catch { /* bağlama yoksa bellek içi yedeğe düş */ }
+  try {
+    return await dbRateLimited(env.DB, key);
+  } catch (e) {
+    console.log("rate limit db", String(e));
+    return false; // tablo yoksa oyunu kırma; migrate çalıştırılmalı
   }
-  const t = Date.now();
-  const b = memoryBuckets.get(key);
-  if (!b || b.reset < t) { memoryBuckets.set(key, { count: 1, reset: t + 60000 }); return false; }
-  b.count++;
-  return b.count > 60;
 }
 
 async function verifyTurnstile(env: Env, token: string, ip: string): Promise<boolean> {
@@ -194,7 +190,7 @@ export async function finalizeDay(env: Env, dayId: string, judge: Judge): Promis
       "SELECT canonical_id AS id, COUNT(*) AS n FROM submissions WHERE question_id = ? AND verdict = 'valid' GROUP BY canonical_id",
     ).bind(q.id).all<{ id: number; n: number }>();
     const countMap = new Map(counts.map((c) => [c.id, c.n]));
-    const stmts: D1PreparedStatement[] = [];
+    const stmts: PreparedStatement[] = [];
     const rows = canon.map((c) => {
       const n = countMap.get(c.id) ?? 0;
       const p = rarity({ liveCount: n, totalPlayers: total, prior: priors.get(c.id) ?? 0, alpha });
@@ -241,7 +237,7 @@ async function finalizeStaleDays(env: Env, today: string, judge: Judge) {
 }
 
 // ---------- API ----------
-async function handleApi(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+async function handleApi(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname;
   const ip = clientIp(req, env);
@@ -263,7 +259,7 @@ async function handleApi(req: Request, env: Env, ctx: ExecutionContext): Promise
   }
 
   if (path === "/api/today" && req.method === "GET") {
-    ctx.waitUntil(finalizeStaleDays(env, today, judge));
+    await finalizeStaleDays(env, today, judge);
     const day = await env.DB.prepare("SELECT day_id, pack_no FROM days WHERE day_id = ?").bind(today).first<{ day_id: string; pack_no: number }>();
     if (!day) return err(404, "no_day", "Bugün için soru seti yok.");
     const { results } = await env.DB.prepare(
@@ -452,26 +448,45 @@ async function handleApi(req: Request, env: Env, ctx: ExecutionContext): Promise
   return err(404, "not_found", "Bulunamadı.");
 }
 
-export default {
-  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const url = new URL(req.url);
-    if (url.pathname.startsWith("/api/")) {
-      try {
-        return await handleApi(req, env, ctx);
-      } catch (e) {
-        const msg = String(e);
-        // D1 günlük kota aşımı vb.: ücret yerine anlaşılır hata
-        if (/limit|quota|exceeded/i.test(msg)) return err(503, "quota", "Bugünkü ücretsiz kota doldu. Yarın (03:00 TSİ sonrası) tekrar dene.");
-        console.log("api error", msg);
-        return err(500, "server_error", "Bir şeyler ters gitti.");
-      }
-    }
-    return env.ASSETS.fetch(req);
-  },
+function cronAuthorized(req: Request, env: Env): boolean {
+  const path = new URL(req.url).pathname;
+  const auth = req.headers.get("authorization") || "";
+  const token = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
+  if (env.CRON_SECRET && token === env.CRON_SECRET) return true;
+  // Yerel test: DEV_MODE açıkken /__scheduled (eski wrangler yolu) ve boş gizli anahtar kabul
+  if (env.DEV_MODE === "1" && (path === "/__scheduled" || !env.CRON_SECRET)) return true;
+  return false;
+}
 
-  // Cloudflare Cron: "0 21 * * *" (UTC) = 00:00 Europe/Istanbul
-  async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
-    const dayId = dayToFinalize(now(env));
-    ctx.waitUntil(finalizeDay(env, dayId, createJudge(env)).then((r) => console.log("finalize", JSON.stringify(r))));
-  },
-};
+/** Vercel Function, yerel Node sunucusu ve cron bu giriş noktasını kullanır. */
+export async function handleRequest(req: Request, env: Env): Promise<Response> {
+  const url = new URL(req.url);
+  const path = url.pathname;
+
+  if ((path === "/api/cron" || path === "/__scheduled") && (req.method === "GET" || req.method === "POST")) {
+    if (!cronAuthorized(req, env)) return err(401, "unauthorized", "Cron anahtarı gerekli.");
+    try {
+      const dayId = dayToFinalize(now(env));
+      const result = await finalizeDay(env, dayId, createJudge(env));
+      return json(result);
+    } catch (e) {
+      const msg = String(e);
+      if (/limit|quota|exceeded/i.test(msg)) return err(503, "quota", "Bugünkü ücretsiz kota doldu. Yarın (03:00 TSİ sonrası) tekrar dene.");
+      console.log("cron error", msg);
+      return err(500, "server_error", "Bir şeyler ters gitti.");
+    }
+  }
+
+  if (path.startsWith("/api/")) {
+    try {
+      return await handleApi(req, env);
+    } catch (e) {
+      const msg = String(e);
+      // Kota aşımı: ücret yerine anlaşılır hata
+      if (/limit|quota|exceeded/i.test(msg)) return err(503, "quota", "Bugünkü ücretsiz kota doldu. Yarın (03:00 TSİ sonrası) tekrar dene.");
+      console.log("api error", msg);
+      return err(500, "server_error", "Bir şeyler ters gitti.");
+    }
+  }
+  return err(404, "not_found", "Bulunamadı.");
+}
