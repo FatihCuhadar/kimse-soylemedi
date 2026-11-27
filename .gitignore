@@ -16,3 +16,6 @@ node_modules/
 *.sqlite-shm
 *.sqlite-wal
 *.db
+
+# Yerel Turso/libSQL dosya veritabanı
+.data/

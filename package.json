@@ -3,26 +3,33 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Kimse Söylemedi — Türkiye kültürüne dair günlük nadir-cevap oyunu (Cloudflare Workers + D1, sıfır maliyet)",
+  "description": "Kimse Söylemedi — Türkiye kültürüne dair günlük nadir-cevap oyunu (Vercel Functions + Turso/libSQL, sıfır maliyet)",
   "scripts": {
-    "db:reset": "rm -rf .wrangler/state && wrangler d1 migrations apply DB --local",
-    "db:seed": "node scripts/seed.mjs && wrangler d1 execute DB --local --file=.seed/seed.sql",
+    "db:reset": "rm -rf .data && mkdir -p .data && node scripts/migrate.mjs",
+    "db:seed": "node scripts/seed.mjs && node scripts/apply-sql.mjs .seed/seed.sql",
+    "db:seed:demo": "node scripts/seed.mjs --demo && node scripts/apply-sql.mjs .seed/seed.sql",
     "setup": "npm run db:reset && npm run db:seed",
-    "dev": "wrangler dev --local --port 8787 --test-scheduled",
+    "setup:demo": "npm run db:reset && npm run db:seed:demo",
+    "dev": "node --import tsx scripts/dev-server.mjs",
     "test": "vitest run",
     "e2e": "node scripts/e2e.mjs",
+    "e2e:daychange": "node scripts/e2e-daychange.mjs",
     "shots": "node scripts/screenshots.mjs",
-    "db:seed:demo": "node scripts/seed.mjs --demo && wrangler d1 execute DB --local --file=.seed/seed.sql",
-    "setup:demo": "npm run db:reset && npm run db:seed:demo",
-    "typecheck": "tsc --noEmit",
-    "e2e:daychange": "node scripts/e2e-daychange.mjs"
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.15.15"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261123.1",
-    "playwright": "^1.50.0",
+    "@types/node": "^24.10.1",
+    "@vercel/node": "^5.5.14",
     "playwright-core": "^1.65.1",
+    "tsx": "^4.21.0",
     "typescript": "^5.6.0",
-    "vitest": "^3.2.0",
-    "wrangler": "4.168.0"
+    "vitest": "^3.2.0"
+  },
+  "allowScripts": {
+    "esbuild@0.27.0": true,
+    "esbuild@0.28.2": true
   }
 }

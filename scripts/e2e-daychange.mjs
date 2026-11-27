@@ -1,5 +1,5 @@
 // Gün değişimi testi: sunucu FAKE_NOW ile "ertesi gün 00:01 TSİ"ye ayarlanmış olarak çalışırken koşulur.
-// Kullanım: npm run e2e (önce) → sunucuyu durdur → npx wrangler dev --local --port 8788 --var FAKE_NOW:<ISO> → node scripts/e2e-daychange.mjs --base=http://localhost:8788
+// Kullanım: npm run e2e (önce) → sunucuyu durdur → FAKE_NOW=<ISO> npm run dev -- --port=8788 → node scripts/e2e-daychange.mjs --base=http://localhost:8788
 import { readFileSync } from "node:fs";
 const args = Object.fromEntries(process.argv.slice(2).map((a) => { const [k, v] = a.replace(/^--/, "").split("="); return [k, v ?? true]; }));
 const BASE = args.base || "http://localhost:8788";

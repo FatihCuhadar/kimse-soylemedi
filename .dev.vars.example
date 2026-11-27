@@ -1,7 +1,10 @@
-# Yerel geliştirme gizlileri (bu dosyayı .dev.vars olarak kopyalayın; .dev.vars git'e girmez)
+# Yerel geliştirme gizlileri (.dev.vars veya .env.local olarak kopyalayın; git'e girmez)
+TURSO_DATABASE_URL=file:.data/kimse.db
+TURNSTILE_SITEKEY=1x00000000000000000000AA
 TURNSTILE_SECRET=1x0000000000000000000000000000000AA
 SALT_SECRET=yerel-gelistirme-tuzu-degistir
 ADMIN_TOKEN=yerel-admin
 DEV_MODE=1
 # Groq anahtarınız olduğunda (kart gerekmez): LLM_ENABLED=1 ve GROQ_API_KEY=...
 # GROQ_API_KEY=
+# Yayında Vercel Cron için: CRON_SECRET=uzun-rastgele-deger
