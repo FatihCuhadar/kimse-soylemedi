@@ -5,6 +5,7 @@ import { createJudge, QuotaExceededError, type Judge } from "./lib/judge";
 import {
   DEFAULT_ALPHA, formatPercent, pointsFor, priorsFromWeights, rarity, tierFor, TIER_EMOJI, TIER_LABEL,
 } from "./lib/scoring";
+import { ensureBootstrap } from "./lib/bootstrap";
 import { addDays, dayToFinalize, istanbulDayId, msUntilNextIstanbulMidnight } from "./lib/time";
 import type { Database, PreparedStatement } from "./lib/db";
 import { rateLimited as dbRateLimited } from "./lib/rate-limit";
@@ -444,6 +445,9 @@ async function handleApi(req: Request, env: Env): Promise<Response> {
     if (path === "/api/admin/finalize" && req.method === "POST") {
       return json(await finalizeDay(env, dayId, judge));
     }
+    if (path === "/api/admin/setup" && req.method === "POST") {
+      return json(await ensureBootstrap(env.DB, today));
+    }
   }
   return err(404, "not_found", "Bulunamadı.");
 }
@@ -462,6 +466,10 @@ function cronAuthorized(req: Request, env: Env): boolean {
 export async function handleRequest(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname;
+
+  if (path.startsWith("/api/") || path === "/__scheduled") {
+    await ensureBootstrap(env.DB, istanbulDayId(now(env)));
+  }
 
   if ((path === "/api/cron" || path === "/__scheduled") && (req.method === "GET" || req.method === "POST")) {
     if (!cronAuthorized(req, env)) return err(401, "unauthorized", "Cron anahtarı gerekli.");

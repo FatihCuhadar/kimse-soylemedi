@@ -48,7 +48,7 @@ node scripts/e2e-daychange.mjs --base=http://localhost:8788
 | Yedek kesinleştirme | İlk istekte `finalizeStaleDays` | Aynı (Hobby cron ±59 dk sapabilir) |
 | Turnstile | Resmi test anahtarları | Canlı site/secret (Cloudflare hesabı) |
 
-Şema: `migrations/0001_init.sql` + `migrations/0002_rate_buckets.sql`. `npm run db:reset` bunları uygular.
+Şema: `migrations/0001_init.sql` + `migrations/0002_rate_buckets.sql`. `npm run db:reset` bunları yerelde uygular. Yayında (Turso) şema ve soru havuzu, veritabanı boşsa ilk API isteğinde veya `POST /api/admin/setup` (`x-admin-token`) ile İstanbul'daki bugünden başlayarak kurulur; mevcut veriye dokunulmaz, demo oyuncu eklenmez.
 
 ## Ortam değişkenleri
 
