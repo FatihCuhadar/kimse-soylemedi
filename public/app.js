@@ -16,7 +16,10 @@ function toast(msg) { const t = document.createElement("div"); t.className = "to
 async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { "content-type": "application/json", ...(opts.headers || {}) } });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.message || "Hata"), { status: res.status, data });
+  if (!res.ok) {
+    const msg = data.message || (res.status === 404 ? "Sunucu bu adresi bulamadı. Sayfayı yenileyip tekrar dene." : "Bir şeyler ters gitti.");
+    throw Object.assign(new Error(msg), { status: res.status, data });
+  }
   return data;
 }
 

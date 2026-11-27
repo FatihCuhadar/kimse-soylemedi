@@ -448,6 +448,38 @@ async function handleApi(req: Request, env: Env): Promise<Response> {
     if (path === "/api/admin/setup" && req.method === "POST") {
       return json(await ensureBootstrap(env.DB, today));
     }
+    if (path === "/api/admin/sessions" && req.method === "GET") {
+      const { results } = await env.DB.prepare(
+        `SELECT s.id, s.created_at,
+                (SELECT COUNT(*) FROM submissions x WHERE x.session_id = s.id) AS answers,
+                (SELECT COUNT(*) FROM submissions x WHERE x.session_id = s.id AND x.verdict = 'valid') AS valid
+           FROM sessions s WHERE s.day_id = ? ORDER BY s.created_at`,
+      ).bind(dayId).all();
+      return json({ dayId, sessions: results, count: results.length });
+    }
+    if (path === "/api/admin/delete-session" && req.method === "POST") {
+      const b = (await req.json().catch(() => ({}))) as { sessionId?: string };
+      const sessionId = String(b.sessionId ?? "").trim();
+      if (!sessionId) return err(400, "bad_session", "Oturum kimliği gerekli.");
+      const session = await env.DB.prepare("SELECT id, day_id FROM sessions WHERE id = ?").bind(sessionId).first<{ id: string; day_id: string }>();
+      if (!session) return err(404, "no_session", "Oturum bulunamadı.");
+      const { results: subs } = await env.DB.prepare(
+        "SELECT question_id, match_key, verdict FROM submissions WHERE session_id = ?",
+      ).bind(sessionId).all<{ question_id: number; match_key: string | null; verdict: string }>();
+      for (const s of subs) {
+        if (s.verdict === "pending" && s.match_key) {
+          await env.DB.prepare(
+            "UPDATE pending_reviews SET hit_count = MAX(0, hit_count - 1) WHERE question_id = ? AND match_key = ?",
+          ).bind(s.question_id, s.match_key).run();
+          await env.DB.prepare(
+            "DELETE FROM pending_reviews WHERE question_id = ? AND match_key = ? AND hit_count <= 0 AND status = 'pending'",
+          ).bind(s.question_id, s.match_key).run();
+        }
+      }
+      await env.DB.prepare("DELETE FROM submissions WHERE session_id = ?").bind(sessionId).run();
+      await env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(sessionId).run();
+      return json({ ok: true, sessionId, dayId: session.day_id, deletedSubmissions: subs.length });
+    }
   }
   return err(404, "not_found", "Bulunamadı.");
 }

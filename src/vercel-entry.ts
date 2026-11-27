@@ -1,12 +1,25 @@
 // Vercel Node Function: /api ve /api/* (Hobby, kartsız).
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { handleRequest } from "../src/worker";
-import { createAppEnv } from "../src/lib/env";
+import { handleRequest } from "./worker";
+import { createAppEnv } from "./lib/env";
+
+function header(req: VercelRequest, name: string): string | undefined {
+  const v = req.headers[name] ?? req.headers[name.toLowerCase()];
+  if (v == null) return undefined;
+  return Array.isArray(v) ? v[0] : String(v);
+}
+
+/** Rewrite sonrası req.url /api veya /api/index olabilir; asıl yolu koru. */
+function requestPathAndQuery(req: VercelRequest): string {
+  const orig = header(req, "x-forwarded-uri") || header(req, "x-original-uri");
+  if (orig && orig.startsWith("/")) return orig;
+  return req.url || "/";
+}
 
 function toRequest(req: VercelRequest): Request {
-  const proto = (req.headers["x-forwarded-proto"] as string) || "https";
-  const host = (req.headers.host as string) || "localhost";
-  const url = `${proto}://${host}${req.url}`;
+  const proto = header(req, "x-forwarded-proto") || "https";
+  const host = header(req, "host") || "localhost";
+  const url = `${proto}://${host}${requestPathAndQuery(req)}`;
   const headers = new Headers();
   for (const [k, v] of Object.entries(req.headers)) {
     if (v == null) continue;
