@@ -1,10 +1,8 @@
 # Kimse Söylemedi
 
-Türkiye kültürüne dair günlük nadir-cevap tarayıcı oyunu (Pointless / Krillion tarzı). Bu dal (`vercel-port`) oyunu **Vercel Hobby** (Functions + statik dosyalar, kartsız) ve **Turso Free** (libSQL) üzerinde çalışacak şekilde uyarlar. Yerelde Turso hesabı gerekmez: dosya veritabanı (`file:.data/kimse.db`) kullanılır.
+Türkiye kültürüne dair günlük nadir-cevap tarayıcı oyunu (Pointless / Krillion tarzı). Bu depo oyunu **Vercel Hobby** (Functions + statik dosyalar, kartsız) ve **Turso Free** (libSQL) üzerinde çalışacak şekilde uyarlar. Yerelde Turso hesabı gerekmez: dosya veritabanı (`file:.data/kimse.db`) kullanılır.
 
 Ücretsiz kotanın üzerine çıkınca sistem **ücretlendirmeden durur veya hata verir**; kart takılmaz.
-
-> `main` dalı hâlâ Cloudflare Workers + D1 yığınıdır. Bu dal yayımlanmadan önce birleştirilmez; Fatih onaylar.
 
 ## Yerelde çalıştırma
 
@@ -41,14 +39,14 @@ node scripts/e2e-daychange.mjs --base=http://localhost:8788
 
 | Parça | Yerel | Yayın (Fatih kurar; bu dalda deploy yok) |
 |---|---|---|
-| HTTP + statik | `scripts/dev-server.mjs` (8787) | Vercel Function `api/[[...slug]].ts` + `public/` |
+| HTTP + statik | `scripts/dev-server.mjs` (8787) | Vercel Function (`api/entry.ts` → `api/[[...slug]].js`) + `public/` |
 | Veritabanı | `@libsql/client` `file:.data/kimse.db` | Turso Free, `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` |
 | Hız sınırı | `rate_buckets` tablosu (60 istek / 60 sn, IP) | Aynı (Cloudflare Rate Limiting bağlama yok) |
 | Günlük cron | `GET/POST /api/cron` veya `/__scheduled` | `vercel.json`: `0 21 * * *` UTC = 00:00 TSİ |
 | Yedek kesinleştirme | İlk istekte `finalizeStaleDays` | Aynı (Hobby cron ±59 dk sapabilir) |
 | Turnstile | Resmi test anahtarları | Canlı site/secret (Cloudflare hesabı) |
 
-Şema: `migrations/0001_init.sql` + `migrations/0002_rate_buckets.sql`. `npm run db:reset` bunları yerelde uygular. Yayında (Turso) şema ve soru havuzu, veritabanı boşsa ilk API isteğinde veya `POST /api/admin/setup` (`x-admin-token`) ile İstanbul'daki bugünden başlayarak kurulur; mevcut veriye dokunulmaz, demo oyuncu eklenmez.
+Şema: `migrations/0001_init.sql` + `migrations/0002_rate_buckets.sql`. `npm run db:reset` bunları yerelde uygular. Yayında (Turso) şema ve soru havuzu, veritabanı boşsa ilk API isteğinde veya `POST /api/admin/setup` (`x-admin-token`) ile İstanbul'daki bugünden başlayarak kurulur; mevcut veriye dokunulmaz, demo oyuncu eklenmez. Vercel derlemesi `npm run build` (`scripts/vercel-build.mjs`) ile API girişini (`api/entry.ts`) tek bir `api/[[...slug]].js` dosyasına bağlar; böylece üretimde Node ESM `src/worker` yol hatası oluşmaz.
 
 ## Ortam değişkenleri
 
