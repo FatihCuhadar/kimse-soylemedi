@@ -9,11 +9,23 @@ function header(req: VercelRequest, name: string): string | undefined {
   return Array.isArray(v) ? v[0] : String(v);
 }
 
-/** Rewrite sonrası req.url /api veya /api/index olabilir; asıl yolu koru. */
+/**
+ * vercel.json /api/:path* → /api?__route=/api/:path* yazımından asıl yolu kurtar.
+ * Vercel hedef sorguyu gelen sorguyla birleştirir.
+ */
 function requestPathAndQuery(req: VercelRequest): string {
+  const raw = req.url || "/";
+  try {
+    const u = new URL(raw, "http://localhost");
+    const route = u.searchParams.get("__route");
+    if (route && route.startsWith("/")) {
+      u.searchParams.delete("__route");
+      return route + u.search;
+    }
+  } catch { /* ignore */ }
   const orig = header(req, "x-forwarded-uri") || header(req, "x-original-uri");
   if (orig && orig.startsWith("/")) return orig;
-  return req.url || "/";
+  return raw;
 }
 
 function toRequest(req: VercelRequest): Request {

@@ -39,14 +39,14 @@ node scripts/e2e-daychange.mjs --base=http://localhost:8788
 
 | Parça | Yerel | Yayın (Fatih kurar; bu dalda deploy yok) |
 |---|---|---|
-| HTTP + statik | `scripts/dev-server.mjs` (8787) | Vercel Function (`src/vercel-entry.ts` → `api/index.js` ve uç nokta kopyaları) + `public/` |
+| HTTP + statik | `scripts/dev-server.mjs` (8787) | Vercel Function (`src/vercel-entry.ts` → `api/index.js`, `/api/*` yeniden yazılır) + `public/` |
 | Veritabanı | `@libsql/client` `file:.data/kimse.db` | Turso Free, `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` |
 | Hız sınırı | `rate_buckets` tablosu (60 istek / 60 sn, IP) | Aynı (Cloudflare Rate Limiting bağlama yok) |
 | Günlük cron | `GET/POST /api/cron` veya `/__scheduled` | `vercel.json`: `0 21 * * *` UTC = 00:00 TSİ |
 | Yedek kesinleştirme | İlk istekte `finalizeStaleDays` | Aynı (Hobby cron ±59 dk sapabilir) |
 | Turnstile | Resmi test anahtarları | Canlı site/secret (Cloudflare hesabı) |
 
-Şema: `migrations/0001_init.sql` + `migrations/0002_rate_buckets.sql`. `npm run db:reset` bunları yerelde uygular. Yayında (Turso) şema ve soru havuzu, veritabanı boşsa ilk API isteğinde veya `POST /api/admin/setup` (`x-admin-token`) ile İstanbul'daki bugünden başlayarak kurulur; mevcut veriye dokunulmaz, demo oyuncu eklenmez. Vercel fonksiyonu `src/vercel-entry.ts` kaynaklı `api/index.js` paketinden üretilir (`npm run build`); aynı paket `/api/config`, `/api/session/start` gibi her uç nokta dosyasına kopyalanır. (Vercel Other yığınında `[[...slug]]` yalnızca tek yol segmenti eşler, bu yüzden çok segmentli yollar ayrı dosya ister.)
+Şema: `migrations/0001_init.sql` + `migrations/0002_rate_buckets.sql`. `npm run db:reset` bunları yerelde uygular. Yayında (Turso) şema ve soru havuzu, veritabanı boşsa ilk API isteğinde veya `POST /api/admin/setup` (`x-admin-token`) ile İstanbul'daki bugünden başlayarak kurulur; mevcut veriye dokunulmaz, demo oyuncu eklenmez. Vercel fonksiyonu tek dosyadır: `src/vercel-entry.ts` → `api/index.js` (`npm run build`). `vercel.json` `/api/:path*` isteklerini bu fonksiyona yazar (Hobby en fazla 12 fonksiyon kabul eder; Other yığınında `[[...slug]]` iki segmentli yolları eşlemez).
 
 ## Ortam değişkenleri
 
