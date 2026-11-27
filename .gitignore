@@ -19,6 +19,3 @@ node_modules/
 
 # Yerel Turso/libSQL dosya veritabanı
 .data/
-
-# Vercel derlemesi (scripts/vercel-build.mjs üretir)
-api/[[...slug]].js
