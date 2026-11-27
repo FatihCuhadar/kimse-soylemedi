@@ -5,6 +5,5 @@
       "path": "/api/cron",
       "schedule": "0 21 * * *"
     }
-  ],
-  "buildCommand": "node scripts/vercel-build.mjs"
+  ]
 }

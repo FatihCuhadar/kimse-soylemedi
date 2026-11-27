@@ -1,8 +1,8 @@
-// Vercel build: API girişini tek ESM paketine bağlar (Node ESM uzantı çözümü kırılmasın).
+// Yerel/CI: API girişini tek ESM paketine bağlar (üretime api/[[...slug]].js olarak gider).
 import { build } from "esbuild";
 
 await build({
-  entryPoints: ["api/entry.ts"],
+  entryPoints: ["src/vercel-entry.ts"],
   bundle: true,
   platform: "node",
   format: "esm",
