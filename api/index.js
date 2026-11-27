@@ -4284,9 +4284,19 @@ function header(req, name) {
   return Array.isArray(v) ? v[0] : String(v);
 }
 function requestPathAndQuery(req) {
+  const raw = req.url || "/";
+  try {
+    const u = new URL(raw, "http://localhost");
+    const route = u.searchParams.get("__route");
+    if (route && route.startsWith("/")) {
+      u.searchParams.delete("__route");
+      return route + u.search;
+    }
+  } catch {
+  }
   const orig = header(req, "x-forwarded-uri") || header(req, "x-original-uri");
   if (orig && orig.startsWith("/")) return orig;
-  return req.url || "/";
+  return raw;
 }
 function toRequest(req) {
   const proto = header(req, "x-forwarded-proto") || "https";
